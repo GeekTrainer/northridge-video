@@ -29,6 +29,14 @@ test('Books (React) renders its catalog with flattened authors', async ({
   await expect(page.locator('.nrv-product').first()).toBeVisible();
 });
 
+test('Books displays a valid grouped ISBN for generated titles', async ({
+  page,
+}) => {
+  await page.goto('/books/BK-000005');
+  await expect(page.locator('main')).toContainText('ISBN');
+  await expect(page.locator('main')).toContainText('979-8-40000-005-8');
+});
+
 test('cross-vertical search returns results spanning departments', async ({
   page,
 }) => {

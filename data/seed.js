@@ -497,9 +497,17 @@ try {
     return t;
   };
 
-  let isbnCounter = 5; // continue after the curated 979-8-40000-0000X
+  let isbnCounter = 5; // Continue after the curated ...-004-* ISBN.
   function nextIsbn() {
-    return '979-8-40000-' + String(isbnCounter++).padStart(5, '0').replace(/(\d{4})(\d)/, '$1-$2');
+    const item = String(isbnCounter++).padStart(3, '0');
+    const stem = '979840000' + item;
+    const weightedSum = [...stem].reduce(
+      (sum, digit, index) =>
+        sum + Number(digit) * (index % 2 === 0 ? 1 : 3),
+      0,
+    );
+    const checkDigit = (10 - (weightedSum % 10)) % 10;
+    return `979-8-40000-${item}-${checkDigit}`;
   }
 
   // ---- Generate VIDEO: 27 films + 6 hardware (curated 8 -> total 41) ------
