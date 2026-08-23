@@ -66,6 +66,23 @@ test('Books filters by catalog genres and resets pagination', async ({ page }) =
   await expect(page.locator('.nrv-product')).toHaveCount(12);
 });
 
+test('Books catalog remains available when genre options fail', async ({ page }) => {
+  await page.route('**/books/api/genres', (route) =>
+    route.fulfill({
+      status: 502,
+      contentType: 'application/json',
+      body: '{"error":"bad_gateway"}',
+    }),
+  );
+
+  await page.goto('/books/');
+  await expect(page.locator('.nrv-product')).toHaveCount(12);
+  await expect(page.getByRole('status')).toHaveText(
+    'Genre filters are unavailable. Showing all books.',
+  );
+  await expect(page.getByLabel('Genre')).toHaveValue('');
+});
+
 test('cross-vertical search returns results spanning departments', async ({
   page,
 }) => {

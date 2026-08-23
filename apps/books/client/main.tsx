@@ -59,30 +59,40 @@ function Pager({
 function Catalog() {
   const [data, setData] = useState<Page<BookProduct> | null>(null);
   const [genres, setGenres] = useState<string[]>([]);
+  const [genresError, setGenresError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [genre, setGenre] = useState('');
 
   useEffect(() => {
-    fetch('/books/api/genres')
+    const controller = new AbortController();
+    fetch('/books/api/genres', { signal: controller.signal })
       .then((res) => {
         if (!res.ok) throw new Error('Failed to load genres: ' + res.status);
         return res.json() as Promise<{ genres: string[] }>;
       })
       .then(({ genres: availableGenres }) => setGenres(availableGenres))
-      .catch((err: unknown) => setError(String(err)));
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) setGenresError(String(err));
+      });
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
+    setError(null);
     const params = new URLSearchParams({ page: String(page) });
     if (genre) params.set('genre', genre);
-    fetch('/books/api/products?' + params)
+    fetch('/books/api/products?' + params, { signal: controller.signal })
       .then((res) => {
         if (!res.ok) throw new Error('Failed to load catalog: ' + res.status);
         return res.json() as Promise<Page<BookProduct>>;
       })
       .then(setData)
-      .catch((err: unknown) => setError(String(err)));
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) setError(String(err));
+      });
+    return () => controller.abort();
   }, [genre, page]);
 
   function selectPage(p: number) {
@@ -105,6 +115,11 @@ function Catalog() {
         Fiction, science fiction, fantasy and more.{' '}
         <span className="small">({data.total} items)</span>
       </p>
+      {genresError && (
+        <div className="alert alert-warning" role="status">
+          Genre filters are unavailable. Showing all books.
+        </div>
+      )}
       <div className="form-group">
         <label htmlFor="book-genre">Genre</label>
         <select
