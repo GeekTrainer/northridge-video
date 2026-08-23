@@ -323,7 +323,7 @@ try {
       format: 'paperback',
       publisher_id: publisher.ashgrove,
       genre_id: bGenre.fantasy,
-      isbn: '979-8-40000-001-7',
+      isbn: '979-8-40000-001-0',
       release_date: '1997-05-01',
       description: 'Two rival dynasties war over the last inland sea.',
       price_cents: 1599,
@@ -337,7 +337,7 @@ try {
       format: 'paperback',
       publisher_id: publisher.tandem,
       genre_id: bGenre.scifi,
-      isbn: '979-8-40000-002-4',
+      isbn: '979-8-40000-002-7',
       release_date: '2001-07-01',
       description: 'A courier smuggles a dead programmer\u2019s last memory.',
       price_cents: 1299,
@@ -351,7 +351,7 @@ try {
       format: 'hardcover',
       publisher_id: publisher.hollowpine,
       genre_id: bGenre.fantasy,
-      isbn: '979-8-40000-003-1',
+      isbn: '979-8-40000-003-4',
       release_date: '2005-08-01',
       description: 'She inherits maps of places that do not exist yet.',
       price_cents: 2999,
@@ -365,7 +365,7 @@ try {
       format: 'hardcover',
       publisher_id: publisher.ashgrove,
       genre_id: bGenre.fantasy,
-      isbn: '979-8-40000-004-8',
+      isbn: '979-8-40000-004-1',
       release_date: '2009-01-01',
       description: 'A potter discovers her kiln fires souls into clay.',
       price_cents: 1999,
@@ -497,9 +497,17 @@ try {
     return t;
   };
 
-  let isbnCounter = 5; // continue after the curated 979-8-40000-0000X
+  let isbnCounter = 5; // Continue after the curated ...-004-* ISBN.
   function nextIsbn() {
-    return '979-8-40000-' + String(isbnCounter++).padStart(5, '0').replace(/(\d{4})(\d)/, '$1-$2');
+    const item = String(isbnCounter++).padStart(3, '0');
+    const stem = '979840000' + item;
+    const weightedSum = [...stem].reduce(
+      (sum, digit, index) =>
+        sum + Number(digit) * (index % 2 === 0 ? 1 : 3),
+      0,
+    );
+    const checkDigit = (10 - (weightedSum % 10)) % 10;
+    return `979-8-40000-${item}-${checkDigit}`;
   }
 
   // ---- Generate VIDEO: 27 films + 6 hardware (curated 8 -> total 41) ------
