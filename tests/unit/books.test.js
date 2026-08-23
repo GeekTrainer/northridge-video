@@ -4,16 +4,20 @@ import assert from 'node:assert/strict';
 import { handleBooksApi } from '../../apps/books/api/index.ts';
 import { makeReq, makeRes } from './_helpers.js';
 
-function getPage(page) {
+function getPage(page, genre) {
   const res = makeRes();
-  handleBooksApi(makeReq('GET', '/books/api/products?page=' + page), res);
+  const params = new URLSearchParams({ page: String(page) });
+  if (genre !== undefined) params.set('genre', genre);
+  handleBooksApi(makeReq('GET', '/books/api/products?' + params), res);
   return res.json();
 }
 
-function allItems() {
-  const first = getPage(1);
+function allItems(genre) {
+  const first = getPage(1, genre);
   let items = [...first.items];
-  for (let p = 2; p <= first.totalPages; p++) items.push(...getPage(p).items);
+  for (let p = 2; p <= first.totalPages; p++) {
+    items.push(...getPage(p, genre).items);
+  }
   return items;
 }
 
@@ -42,6 +46,41 @@ test('a multi-author book flattens its authors into one string', () => {
   const multi = allItems().find((i) => i.authors && i.authors.includes(','));
   assert.ok(multi, 'expected at least one multi-author book');
   assert.ok(multi.authors.split(',').length >= 2);
+});
+
+test('GET /books/api/genres returns sorted genres represented in the catalog', () => {
+  const res = makeRes();
+  handleBooksApi(makeReq('GET', '/books/api/genres'), res);
+  const { genres } = res.json();
+  const representedGenres = [
+    ...new Set(allItems().map((item) => item.genre).filter(Boolean)),
+  ].sort();
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(genres, representedGenres);
+  assert.ok(genres.length > 1);
+});
+
+test('GET /books/api/products filters items, totals, and pages by genre', () => {
+  const genre = allItems().find((item) => item.genre).genre;
+  const expectedItems = allItems().filter((item) => item.genre === genre);
+  const body = getPage(1, genre);
+  const items = allItems(genre);
+
+  assert.ok(expectedItems.length > 0);
+  assert.equal(body.total, expectedItems.length);
+  assert.equal(body.totalPages, Math.max(1, Math.ceil(body.total / body.pageSize)));
+  assert.deepEqual(items, expectedItems);
+  assert.ok(items.every((item) => item.genre === genre));
+});
+
+test('an unknown book genre returns a valid empty page', () => {
+  const body = getPage(3, 'Not a real genre');
+
+  assert.deepEqual(body.items, []);
+  assert.equal(body.total, 0);
+  assert.equal(body.page, 1);
+  assert.equal(body.totalPages, 1);
 });
 
 test('GET /books/api/products/:sku returns a single product', () => {

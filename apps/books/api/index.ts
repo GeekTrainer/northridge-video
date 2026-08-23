@@ -32,7 +32,23 @@ const pageStmt = db.prepare(
     ORDER BY title
     LIMIT :limit OFFSET :offset`,
 );
+const filteredPageStmt = db.prepare(
+  `SELECT sku, title, format, genre, publisher, isbn, authors, release_date, description, price_cents
+     FROM book_catalog
+    WHERE genre = :genre
+    ORDER BY title
+    LIMIT :limit OFFSET :offset`,
+);
 const countStmt = db.prepare('SELECT count(*) AS n FROM book_catalog');
+const filteredCountStmt = db.prepare(
+  'SELECT count(*) AS n FROM book_catalog WHERE genre = :genre',
+);
+const genresStmt = db.prepare(
+  `SELECT DISTINCT genre
+     FROM book_catalog
+    WHERE genre IS NOT NULL
+    ORDER BY genre`,
+);
 const bySkuStmt = db.prepare(
   `SELECT sku, title, format, genre, publisher, isbn, authors, release_date, description, price_cents
      FROM book_catalog
@@ -60,21 +76,40 @@ export function handleBooksApi(
   const path = url.pathname;
 
   if (req.method === 'GET' && path === '/books/api/products') {
-    const total = (countStmt.get() as { n: number }).n;
-    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const genre = url.searchParams.get('genre') || null;
+    const total = (
+      genre === null
+        ? countStmt.get()
+        : filteredCountStmt.get({ genre })
+    ) as { n: number };
+    const itemCount = total.n;
+    const totalPages = Math.max(1, Math.ceil(itemCount / PAGE_SIZE));
     const page = resolvePage(url.searchParams.get('page'), totalPages);
-    const items = pageStmt.all({
+    const pagination = {
       limit: PAGE_SIZE,
       offset: (page - 1) * PAGE_SIZE,
-    }) as unknown as BookProduct[];
+    };
+    const items = (
+      genre === null
+        ? pageStmt.all(pagination)
+        : filteredPageStmt.all({ ...pagination, genre })
+    ) as unknown as BookProduct[];
     const body: Page<BookProduct> = {
       items,
-      total,
+      total: itemCount,
       page,
       pageSize: PAGE_SIZE,
       totalPages,
     };
     sendJson(res, 200, body);
+    return true;
+  }
+
+  if (req.method === 'GET' && path === '/books/api/genres') {
+    const genres = (genresStmt.all() as { genre: string }[]).map(
+      ({ genre }) => genre,
+    );
+    sendJson(res, 200, { genres });
     return true;
   }
 

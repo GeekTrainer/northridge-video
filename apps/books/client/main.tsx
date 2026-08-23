@@ -58,22 +58,51 @@ function Pager({
 
 function Catalog() {
   const [data, setData] = useState<Page<BookProduct> | null>(null);
+  const [genres, setGenres] = useState<string[]>([]);
+  const [genresError, setGenresError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [genre, setGenre] = useState('');
 
   useEffect(() => {
-    fetch('/books/api/products?page=' + page)
+    const controller = new AbortController();
+    fetch('/books/api/genres', { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error('Failed to load genres: ' + res.status);
+        return res.json() as Promise<{ genres: string[] }>;
+      })
+      .then(({ genres: availableGenres }) => setGenres(availableGenres))
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) setGenresError(String(err));
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setError(null);
+    const params = new URLSearchParams({ page: String(page) });
+    if (genre) params.set('genre', genre);
+    fetch('/books/api/products?' + params, { signal: controller.signal })
       .then((res) => {
         if (!res.ok) throw new Error('Failed to load catalog: ' + res.status);
         return res.json() as Promise<Page<BookProduct>>;
       })
       .then(setData)
-      .catch((err: unknown) => setError(String(err)));
-  }, [page]);
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) setError(String(err));
+      });
+    return () => controller.abort();
+  }, [genre, page]);
 
   function selectPage(p: number) {
     setPage(p);
     window.scrollTo({ top: 0 });
+  }
+
+  function selectGenre(selectedGenre: string) {
+    setGenre(selectedGenre);
+    setPage(1);
   }
 
   if (error) return <div className="container my-4"><div className="alert alert-danger">{error}</div></div>;
@@ -86,6 +115,27 @@ function Catalog() {
         Fiction, science fiction, fantasy and more.{' '}
         <span className="small">({data.total} items)</span>
       </p>
+      {genresError && (
+        <div className="alert alert-warning" role="status">
+          Genre filters are unavailable. Showing all books.
+        </div>
+      )}
+      <div className="form-group">
+        <label htmlFor="book-genre">Genre</label>
+        <select
+          id="book-genre"
+          className="form-control"
+          value={genre}
+          onChange={(event) => selectGenre(event.target.value)}
+        >
+          <option value="">All genres</option>
+          {genres.map((availableGenre) => (
+            <option key={availableGenre} value={availableGenre}>
+              {availableGenre}
+            </option>
+          ))}
+        </select>
+      </div>
       <div className="row">
         {data.items.map((item) => (
           <div className="col-sm-6 col-lg-4 mb-4 nrv-product" key={item.sku}>
@@ -122,6 +172,11 @@ function Catalog() {
             </div>
           </div>
         ))}
+        {data.items.length === 0 && (
+          <div className="col">
+            <p className="text-muted">No books found for this genre.</p>
+          </div>
+        )}
       </div>
       <Pager page={data.page} totalPages={data.totalPages} onSelect={selectPage} />
     </main>
