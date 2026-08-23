@@ -29,6 +29,43 @@ test('Books (React) renders its catalog with flattened authors', async ({
   await expect(page.locator('.nrv-product').first()).toBeVisible();
 });
 
+test('Books filters by catalog genres and resets pagination', async ({ page }) => {
+  await page.goto('/books/');
+  const genreFilter = page.getByLabel('Genre');
+  await expect(genreFilter).toBeVisible();
+  await expect(genreFilter.locator('option').first()).toHaveText('All genres');
+  await expect(genreFilter.locator('option').nth(1)).toBeAttached();
+
+  await page.locator('.pagination .page-link', { hasText: '2' }).click();
+  await expect(page.locator('.pagination .active')).toContainText('2');
+
+  const genre = await genreFilter.locator('option').nth(1).innerText();
+  const filteredResponse = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === '/books/api/products' &&
+      url.searchParams.get('genre') === genre &&
+      url.searchParams.get('page') === '1'
+    );
+  });
+  await genreFilter.selectOption(genre);
+
+  const filtered = await (await filteredResponse).json();
+  expect(filtered.page).toBe(1);
+  expect(filtered.items.length).toBeGreaterThan(0);
+  expect(filtered.items.every((item: { genre: string }) => item.genre === genre)).toBe(
+    true,
+  );
+  const filteredLinks = page.locator('.nrv-product .nrv-detail-link');
+  await expect(filteredLinks).toHaveCount(filtered.items.length);
+  expect(await filteredLinks.evaluateAll((links) => links.map((link) => link.getAttribute('href'))))
+    .toEqual(filtered.items.map((item: { sku: string }) => `/books/${item.sku}`));
+  await expect(page.locator('main')).toContainText(`(${filtered.total} items)`);
+
+  await genreFilter.selectOption('');
+  await expect(page.locator('.nrv-product')).toHaveCount(12);
+});
+
 test('cross-vertical search returns results spanning departments', async ({
   page,
 }) => {
