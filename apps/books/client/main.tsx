@@ -4,7 +4,7 @@ import 'bootstrap/dist/css/bootstrap.min.css';
 import '@northridge/shared/theme.css';
 import { addToCart } from '@northridge/shared/cart.js';
 import { mountCartBadge } from '@northridge/shared/cart-ui.js';
-import type { BookProduct, Page } from '../api/index.ts';
+import type { BookCatalogPage, BookProduct } from '../api/index.ts';
 
 mountCartBadge();
 
@@ -57,19 +57,35 @@ function Pager({
 }
 
 function Catalog() {
-  const [data, setData] = useState<Page<BookProduct> | null>(null);
+  const [data, setData] = useState<BookCatalogPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [genre, setGenre] = useState('');
 
   useEffect(() => {
-    fetch('/books/api/products?page=' + page)
+    let cancelled = false;
+    const params = new URLSearchParams({ page: String(page) });
+    if (genre) params.set('genre', genre);
+
+    fetch('/books/api/products?' + params)
       .then((res) => {
         if (!res.ok) throw new Error('Failed to load catalog: ' + res.status);
-        return res.json() as Promise<Page<BookProduct>>;
+        return res.json() as Promise<BookCatalogPage>;
       })
-      .then(setData)
-      .catch((err: unknown) => setError(String(err)));
-  }, [page]);
+      .then((nextData) => {
+        if (!cancelled) {
+          setData(nextData);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(String(err));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [genre, page]);
 
   function selectPage(p: number) {
     setPage(p);
@@ -84,9 +100,37 @@ function Catalog() {
       <h1>Books</h1>
       <p className="text-muted">
         Fiction, science fiction, fantasy and more.{' '}
-        <span className="small">({data.total} items)</span>
+        <span className="small nrv-catalog-summary">
+          ({data.total} {data.total === 1 ? 'item' : 'items'}; page {data.page}{' '}
+          of {data.totalPages})
+        </span>
       </p>
-      <div className="row">
+      <div className="form-group col-sm-6 col-lg-4 px-0">
+        <label htmlFor="book-genre-filter">Genre</label>
+        <select
+          id="book-genre-filter"
+          className="custom-select"
+          value={genre}
+          aria-controls="book-catalog-results"
+          onChange={(event) => {
+            setGenre(event.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">All genres</option>
+          {data.genres.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="row" id="book-catalog-results">
+        {data.items.length === 0 && (
+          <div className="col-12">
+            <p className="alert alert-info">No books found for this genre.</p>
+          </div>
+        )}
         {data.items.map((item) => (
           <div className="col-sm-6 col-lg-4 mb-4 nrv-product" key={item.sku}>
             <div className="card h-100">

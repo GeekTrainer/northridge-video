@@ -29,6 +29,62 @@ test('Books (React) renders its catalog with flattened authors', async ({
   await expect(page.locator('.nrv-product').first()).toBeVisible();
 });
 
+test('Books genre filter updates results and resets pagination', async ({
+  page,
+}) => {
+  await page.goto('/books/');
+  const filter = page.getByLabel('Genre');
+  const summary = page.locator('.nrv-catalog-summary');
+  await expect(filter).toBeVisible();
+
+  const options = await filter.locator('option').evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const option = node as HTMLOptionElement;
+      return { label: option.textContent ?? '', value: option.value };
+    }),
+  );
+  expect(options[0]).toEqual({ label: 'All genres', value: '' });
+  expect(options.length).toBeGreaterThan(1);
+
+  await page.locator('.pagination .page-link', { hasText: '2' }).click();
+  await expect(summary).toContainText('page 2 of');
+
+  const selectedGenre = options[1].value;
+  await filter.selectOption(selectedGenre);
+
+  const filteredResponse = await page.request.get(
+    '/books/api/products?page=1&genre=' +
+      encodeURIComponent(selectedGenre),
+  );
+  expect(filteredResponse.ok()).toBe(true);
+  const filtered = (await filteredResponse.json()) as {
+    items: Array<{ genre: string | null; title: string }>;
+    total: number;
+    totalPages: number;
+  };
+
+  await expect(summary).toContainText(
+    `(${filtered.total} ${filtered.total === 1 ? 'item' : 'items'}; page 1 of ${filtered.totalPages})`,
+  );
+  await expect(page.locator('.nrv-product')).toHaveCount(filtered.items.length);
+  expect(
+    await page.locator('.nrv-product .card-title a').allTextContents(),
+  ).toEqual(filtered.items.map((item) => item.title));
+  expect(filtered.items.every((item) => item.genre === selectedGenre)).toBe(
+    true,
+  );
+
+  const allResponse = await page.request.get('/books/api/products?page=1');
+  const all = (await allResponse.json()) as {
+    total: number;
+    totalPages: number;
+  };
+  await filter.selectOption('');
+  await expect(summary).toContainText(
+    `(${all.total} items; page 1 of ${all.totalPages})`,
+  );
+});
+
 test('cross-vertical search returns results spanning departments', async ({
   page,
 }) => {

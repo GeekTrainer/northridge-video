@@ -4,16 +4,25 @@ import assert from 'node:assert/strict';
 import { handleBooksApi } from '../../apps/books/api/index.ts';
 import { makeReq, makeRes } from './_helpers.js';
 
-function getPage(page) {
+function getPage(page, genre) {
+  const params = new URLSearchParams({ page: String(page) });
+  if (genre !== undefined) params.set('genre', genre);
   const res = makeRes();
-  handleBooksApi(makeReq('GET', '/books/api/products?page=' + page), res);
+  const handled = handleBooksApi(
+    makeReq('GET', '/books/api/products?' + params),
+    res,
+  );
+  assert.equal(handled, true);
+  assert.equal(res.statusCode, 200);
   return res.json();
 }
 
-function allItems() {
-  const first = getPage(1);
+function allItems(genre) {
+  const first = getPage(1, genre);
   let items = [...first.items];
-  for (let p = 2; p <= first.totalPages; p++) items.push(...getPage(p).items);
+  for (let p = 2; p <= first.totalPages; p++) {
+    items.push(...getPage(p, genre).items);
+  }
   return items;
 }
 
@@ -36,6 +45,39 @@ test('GET /books/api/products returns a paginated envelope', () => {
     assert.equal(typeof item.title, 'string');
     assert.equal(typeof item.price_cents, 'number');
   }
+});
+
+test('GET /books/api/products exposes genres represented in the catalog', () => {
+  const body = getPage(1);
+  const representedGenres = new Set(
+    allItems()
+      .map((item) => item.genre)
+      .filter(Boolean),
+  );
+
+  assert.ok(body.genres.length > 1);
+  assert.deepEqual(new Set(body.genres), representedGenres);
+});
+
+test('GET /books/api/products filters items, totals, and pages by genre', () => {
+  const genre = getPage(1).genres[0];
+  const expected = allItems().filter((item) => item.genre === genre);
+  const body = getPage(1, genre);
+
+  assert.ok(expected.length > 0);
+  assert.equal(body.total, expected.length);
+  assert.equal(body.totalPages, Math.max(1, Math.ceil(expected.length / 12)));
+  assert.deepEqual(allItems(genre), expected);
+});
+
+test('GET /books/api/products returns an empty page for an unknown genre', () => {
+  const body = getPage(99, 'Definitely Not A Genre');
+
+  assert.deepEqual(body.items, []);
+  assert.equal(body.total, 0);
+  assert.equal(body.page, 1);
+  assert.equal(body.totalPages, 1);
+  assert.deepEqual(body.genres, getPage(1).genres);
 });
 
 test('a multi-author book flattens its authors into one string', () => {
