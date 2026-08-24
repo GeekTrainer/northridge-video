@@ -36,6 +36,24 @@ test('multi-author book flattens to a comma-joined string', () => {
   assert.equal(row.authors, 'Neve Calloway, Rex Tamblin');
 });
 
+test('generated books have consistently grouped, valid ISBN-13 values', () => {
+  const rows = db
+    .prepare("SELECT sku, isbn FROM books WHERE sku >= 'BK-000005' ORDER BY sku")
+    .all();
+
+  assert.ok(rows.length > 0, 'expected generated books');
+  for (const { sku, isbn } of rows) {
+    assert.match(isbn, /^979-8-40000-\d{3}-\d$/, `${sku} should use the catalog ISBN grouping`);
+
+    const digits = isbn.replaceAll('-', '');
+    const sum = [...digits.slice(0, 12)].reduce(
+      (total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 1 : 3),
+      0,
+    );
+    assert.equal(Number(digits[12]), (10 - (sum % 10)) % 10, `${sku} should have a valid check digit`);
+  }
+});
+
 test('multi-cast film flattens deterministically by billing order', () => {
   const row = db
     .prepare('SELECT starring FROM video_catalog WHERE sku = ?')
