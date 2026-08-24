@@ -36,6 +36,38 @@ test('multi-author book flattens to a comma-joined string', () => {
   assert.equal(row.authors, 'Neve Calloway, Rex Tamblin');
 });
 
+test('generated books use valid ISBN-13 values with consistent grouping', () => {
+  const rows = db
+    .prepare("SELECT sku, isbn FROM books WHERE sku >= 'BK-000005' ORDER BY sku")
+    .all();
+
+  assert.ok(rows.length > 0, 'expected generated books');
+  for (const { sku, isbn } of rows) {
+    assert.match(isbn, /^979-8-40000-\d{3}-\d$/, `${sku} has malformed ISBN grouping`);
+
+    const digits = isbn.replaceAll('-', '');
+    const weightedSum = [...digits.slice(0, 12)].reduce(
+      (sum, digit, index) => sum + Number(digit) * (index % 2 === 0 ? 1 : 3),
+      0,
+    );
+    const expectedCheckDigit = (10 - (weightedSum % 10)) % 10;
+    assert.equal(Number(digits[12]), expectedCheckDigit, `${sku} has an invalid ISBN check digit`);
+  }
+});
+
+test('curated book ISBNs remain unchanged', () => {
+  const rows = db
+    .prepare("SELECT isbn FROM books WHERE sku < 'BK-000005' ORDER BY sku")
+    .all()
+    .map(({ isbn }) => isbn);
+  assert.deepEqual(rows, [
+    '979-8-40000-001-7',
+    '979-8-40000-002-4',
+    '979-8-40000-003-1',
+    '979-8-40000-004-8',
+  ]);
+});
+
 test('multi-cast film flattens deterministically by billing order', () => {
   const row = db
     .prepare('SELECT starring FROM video_catalog WHERE sku = ?')
