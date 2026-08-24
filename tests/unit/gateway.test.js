@@ -75,6 +75,20 @@ test('GET /search?page=2 returns a different slice of results', async () => {
   assert.notEqual(page1, page2);
 });
 
+test('GET /search treats SQL LIKE metacharacters as literal text', async (t) => {
+  for (const query of ['%', '_', '\\']) {
+    await t.test(JSON.stringify(query), async () => {
+      const url = new URL('/search', base);
+      url.searchParams.set('q', query);
+      const res = await fetch(url);
+      assert.equal(res.status, 200);
+      const html = await res.text();
+      assert.match(html, /0 results for/);
+      assert.doesNotMatch(html, /class="list-group nrv-results"/);
+    });
+  }
+});
+
 test('GET /cart renders the cart page', async () => {
   const res = await fetch(`${base}/cart`);
   assert.equal(res.status, 200);

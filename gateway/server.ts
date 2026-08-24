@@ -69,13 +69,17 @@ const searchStmt = db.prepare(
 const searchPageStmt = db.prepare(
   `SELECT vertical, sku, title, item_type, price_cents
      FROM catalog
-    WHERE title LIKE :q
+    WHERE title LIKE :q ESCAPE '\\'
     ORDER BY title
     LIMIT :limit OFFSET :offset`,
 );
 const searchCountStmt = db.prepare(
-  'SELECT count(*) AS n FROM catalog WHERE title LIKE :q',
+  `SELECT count(*) AS n FROM catalog WHERE title LIKE :q ESCAPE '\\'`,
 );
+
+function literalLikePattern(value: string): string {
+  return `%${value.replace(/[\\%_]/g, '\\$&')}%`;
+}
 
 function matchVertical(
   url: string,
@@ -286,14 +290,15 @@ function serveSearchPage(url: URL, res: ServerResponse): void {
   if (!q) {
     body = `<div class="container my-5"><h2>Search</h2><p class="text-muted">Type something in the search box above.</p></div>`;
   } else {
-    const total = (searchCountStmt.get({ q: `%${q}%` }) as { n: number }).n;
+    const pattern = literalLikePattern(q);
+    const total = (searchCountStmt.get({ q: pattern }) as { n: number }).n;
     const totalPages = Math.max(1, Math.ceil(total / SEARCH_PAGE_SIZE));
     const reqPage = parseInt(url.searchParams.get('page') ?? '1', 10);
     const page = Number.isFinite(reqPage)
       ? Math.min(Math.max(reqPage, 1), totalPages)
       : 1;
     const results = searchPageStmt.all({
-      q: `%${q}%`,
+      q: pattern,
       limit: SEARCH_PAGE_SIZE,
       offset: (page - 1) * SEARCH_PAGE_SIZE,
     }) as unknown as CatalogRow[];
