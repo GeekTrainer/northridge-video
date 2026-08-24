@@ -3,12 +3,9 @@ import $ from 'jquery';
 import './legacy.css';
 import { addToCart } from '@northridge/shared/cart.js';
 import { mountCartBadge } from '@northridge/shared/cart-ui.js';
+import { renderCatalogRows, renderDetailPage } from './render.js';
 
 mountCartBadge();
-
-function priceUSD(cents) {
-  return '$' + (cents / 100).toFixed(2);
-}
 
 // Keep the loaded page's items around so Add-to-cart can look them up.
 let currentItems = [];
@@ -48,27 +45,7 @@ async function loadCatalog(page) {
   const data = await res.json();
   currentItems = data.items;
 
-  const rows = data.items
-    .map(function (item) {
-      const meta = item.starring
-        ? item.format + ' \u00b7 ' + item.starring
-        : item.format + (item.genre ? ' \u00b7 ' + item.genre : '');
-      return (
-        '<div class="list-item-legacy" data-sku="' + item.sku + '">' +
-        '<div>' +
-        '<div class="li-title"><a class="detail-link-legacy" href="/video/' +
-        item.sku +
-        '">' + item.title + '</a></div>' +
-        '<div class="li-meta">' + meta + '</div>' +
-        '</div>' +
-        '<div class="li-actions">' +
-        '<span class="li-price">' + priceUSD(item.price_cents) + '</span> ' +
-        '<button class="btn-legacy add" type="button">Add to cart</button>' +
-        '</div>' +
-        '</div>'
-      );
-    })
-    .join('');
+  const rows = renderCatalogRows(data.items);
 
   const $app = $('#app');
   $app.html(
@@ -123,17 +100,6 @@ $app.on('click', 'button.detail-add', function () {
   });
 });
 
-function detailRow(label, value) {
-  if (!value) return '';
-  return (
-    '<div class="detail-row-legacy"><span class="detail-label-legacy">' +
-    label +
-    '</span><span>' +
-    value +
-    '</span></div>'
-  );
-}
-
 async function loadDetail(sku) {
   const res = await fetch('/video/api/products/' + encodeURIComponent(sku));
   if (res.status === 404) {
@@ -146,30 +112,7 @@ async function loadDetail(sku) {
   if (!res.ok) throw new Error('Failed to load: ' + res.status);
   const item = await res.json();
 
-  $app.html(
-    '<p><a href="/video/">&laquo; Back to Video</a></p>' +
-      '<div class="panel-legacy">' +
-      '<div class="panel-heading-legacy">' + item.title + '</div>' +
-      '<div class="panel-body-legacy">' +
-      (item.description ? '<p>' + item.description + '</p>' : '') +
-      detailRow('Starring', item.starring) +
-      detailRow('Director', item.director) +
-      detailRow('Studio', item.studio) +
-      detailRow('Genre', item.genre) +
-      detailRow('Format', item.format) +
-      detailRow('Released', item.release_date) +
-      detailRow('SKU', item.sku) +
-      '<div class="detail-buy-legacy">' +
-      '<span class="li-price">' + priceUSD(item.price_cents) + '</span> ' +
-      '<button class="btn-legacy detail-add" type="button" data-sku="' +
-      item.sku +
-      '" data-title="' + item.title.replace(/"/g, '&quot;') + '" data-price="' +
-      item.price_cents +
-      '">Add to cart</button>' +
-      '</div>' +
-      '</div>' +
-      '</div>',
-  );
+  $app.html(renderDetailPage(item));
 }
 
 // Route on the path: /video/<SKU> shows a detail page, otherwise the catalog.
@@ -182,6 +125,5 @@ function route() {
 }
 
 route();
-
 
 
