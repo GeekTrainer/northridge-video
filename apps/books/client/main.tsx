@@ -58,26 +58,55 @@ function Pager({
 
 function Catalog() {
   const [data, setData] = useState<Page<BookProduct> | null>(null);
+  const [genres, setGenres] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [genre, setGenre] = useState('');
 
   useEffect(() => {
-    fetch('/books/api/products?page=' + page)
+    fetch('/books/api/genres')
+      .then((res) => {
+        if (!res.ok) throw new Error('Failed to load genres: ' + res.status);
+        return res.json() as Promise<{ genres: string[] }>;
+      })
+      .then((body) => setGenres(body.genres))
+      .catch((err: unknown) => setError(String(err)));
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams({ page: String(page) });
+    if (genre) params.set('genre', genre);
+    fetch('/books/api/products?' + params)
       .then((res) => {
         if (!res.ok) throw new Error('Failed to load catalog: ' + res.status);
         return res.json() as Promise<Page<BookProduct>>;
       })
       .then(setData)
       .catch((err: unknown) => setError(String(err)));
-  }, [page]);
+  }, [genre, page]);
+
+  function selectGenre(value: string) {
+    setGenre(value);
+    setPage(1);
+  }
 
   function selectPage(p: number) {
     setPage(p);
     window.scrollTo({ top: 0 });
   }
 
-  if (error) return <div className="container my-4"><div className="alert alert-danger">{error}</div></div>;
-  if (!data) return <div className="container my-4"><p className="text-muted">Loading the books department…</p></div>;
+  if (error)
+    return (
+      <div className="container my-4">
+        <div className="alert alert-danger">{error}</div>
+      </div>
+    );
+  if (!data || !genres)
+    return (
+      <div className="container my-4">
+        <p className="text-muted">Loading the books department…</p>
+      </div>
+    );
 
   return (
     <main className="container my-4">
@@ -86,6 +115,22 @@ function Catalog() {
         Fiction, science fiction, fantasy and more.{' '}
         <span className="small">({data.total} items)</span>
       </p>
+      <div className="form-group">
+        <label htmlFor="books-genre">Genre</label>
+        <select
+          id="books-genre"
+          className="form-control"
+          value={genre}
+          onChange={(event) => selectGenre(event.target.value)}
+        >
+          <option value="">All genres</option>
+          {genres.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      </div>
       <div className="row">
         {data.items.map((item) => (
           <div className="col-sm-6 col-lg-4 mb-4 nrv-product" key={item.sku}>

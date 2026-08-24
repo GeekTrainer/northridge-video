@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import { handleBooksApi } from '../../apps/books/api/index.ts';
 import { makeReq, makeRes } from './_helpers.js';
 
-function getPage(page) {
+function getPage(page, genre) {
   const res = makeRes();
-  handleBooksApi(makeReq('GET', '/books/api/products?page=' + page), res);
+  const params = new URLSearchParams({ page: String(page) });
+  if (genre !== undefined) params.set('genre', genre);
+  handleBooksApi(makeReq('GET', '/books/api/products?' + params), res);
   return res.json();
 }
 
@@ -42,6 +44,40 @@ test('a multi-author book flattens its authors into one string', () => {
   const multi = allItems().find((i) => i.authors && i.authors.includes(','));
   assert.ok(multi, 'expected at least one multi-author book');
   assert.ok(multi.authors.split(',').length >= 2);
+});
+
+test('GET /books/api/genres returns represented genres in sorted order', () => {
+  const res = makeRes();
+  handleBooksApi(makeReq('GET', '/books/api/genres'), res);
+  assert.equal(res.statusCode, 200);
+
+  const expected = [
+    ...new Set(allItems().map((item) => item.genre).filter(Boolean)),
+  ].sort();
+  assert.deepEqual(res.json(), { genres: expected });
+});
+
+test('GET /books/api/products filters by genre with filtered totals', () => {
+  const genre = allItems().find((item) => item.genre)?.genre;
+  assert.ok(genre, 'expected a represented book genre');
+
+  const filtered = getPage(1, genre);
+  const expectedTotal = allItems().filter((item) => item.genre === genre).length;
+  assert.equal(filtered.total, expectedTotal);
+  assert.equal(filtered.totalPages, Math.ceil(expectedTotal / filtered.pageSize));
+  assert.ok(filtered.items.length > 0);
+  assert.ok(filtered.items.every((item) => item.genre === genre));
+});
+
+test('GET /books/api/products returns an empty page for an unknown genre', () => {
+  const filtered = getPage(3, 'Not a catalog genre');
+  assert.deepEqual(filtered, {
+    items: [],
+    total: 0,
+    page: 1,
+    pageSize: 12,
+    totalPages: 0,
+  });
 });
 
 test('GET /books/api/products/:sku returns a single product', () => {
