@@ -61,6 +61,69 @@ test('Books filters by genre and resets pagination', async ({ page }) => {
   await expect(page.locator('.pagination .active')).toContainText('1');
 });
 
+test('Books ignores stale pagination responses after filtering', async ({
+  page,
+}) => {
+  let releasePageTwo = () => {};
+  const pageTwoBlocked = new Promise<void>((resolve) => {
+    releasePageTwo = resolve;
+  });
+  await page.route('**/books/api/products?*', async (route) => {
+    const url = new URL(route.request().url());
+    if (
+      url.searchParams.get('page') === '2' &&
+      !url.searchParams.has('genre')
+    ) {
+      await pageTwoBlocked;
+    }
+    await route.continue();
+  });
+
+  await page.goto('/books/');
+  const pageTwoRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return (
+      url.pathname === '/books/api/products' &&
+      url.searchParams.get('page') === '2' &&
+      !url.searchParams.has('genre')
+    );
+  });
+  await page.locator('.pagination .page-link', { hasText: '2' }).click();
+  await pageTwoRequest;
+
+  const filteredResponse = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === '/books/api/products' &&
+      url.searchParams.get('genre') === 'Fantasy' &&
+      url.searchParams.get('page') === '1'
+    );
+  });
+  await page.getByLabel('Genre').selectOption('Fantasy');
+  const filtered = await (await filteredResponse).json();
+  await expect(page.locator('main')).toContainText(`(${filtered.total} items)`);
+
+  const pageTwoResponse = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === '/books/api/products' &&
+      url.searchParams.get('page') === '2' &&
+      !url.searchParams.has('genre')
+    );
+  });
+  releasePageTwo();
+  const staleResponse = await pageTwoResponse;
+  await staleResponse.finished();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+  await expect(page.locator('main')).toContainText(`(${filtered.total} items)`);
+  await expect(page.getByLabel('Genre')).toHaveValue('Fantasy');
+});
+
 test('cross-vertical search returns results spanning departments', async ({
   page,
 }) => {

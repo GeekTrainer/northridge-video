@@ -74,6 +74,7 @@ function Catalog() {
   }, []);
 
   useEffect(() => {
+    let ignore = false;
     const params = new URLSearchParams({ page: String(page) });
     if (genre) params.set('genre', genre);
     fetch('/books/api/products?' + params)
@@ -81,8 +82,15 @@ function Catalog() {
         if (!res.ok) throw new Error('Failed to load catalog: ' + res.status);
         return res.json() as Promise<Page<BookProduct>>;
       })
-      .then(setData)
-      .catch((err: unknown) => setError(String(err)));
+      .then((body) => {
+        if (!ignore) setData(body);
+      })
+      .catch((err: unknown) => {
+        if (!ignore) setError(String(err));
+      });
+    return () => {
+      ignore = true;
+    };
   }, [genre, page]);
 
   function selectGenre(value: string) {
